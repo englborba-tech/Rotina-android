@@ -469,9 +469,13 @@ function detalhe(e){detId=e.id;
 function backup(){const dados=JSON.stringify({app:"rotina",versao:1,gerado:new Date().toISOString(),itens:evs.map(e=>({id:e.id,...limpa(e)}))},null,1);
   if(NATIVO){try{navigator.clipboard.writeText(dados);toast("Backup copiado. Cole num e-mail ou nota para guardar")}catch(e){toast("Faça o backup pela versão web do app")}return}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([dados],{type:"application/json"}));a.download="Backup Rotina - "+key(hoje0())+".json";document.body.appendChild(a);a.click();a.remove();toast("Backup baixado");}
-function restaurar(){const i=document.createElement("input");i.type="file";i.accept=".json,application/json";
-  i.onchange=async()=>{try{const j=JSON.parse(await i.files[0].text());const its=j.itens||[];let n=0;const ids=new Set(evs.map(e=>e.id));
-    its.forEach(x=>{if(!x.id||ids.has(x.id))return;evs.push(norm({...x}));n++});save();toast(n?n+" itens restaurados":"Nada novo para restaurar")}catch(e){toast("Arquivo de backup inválido")}};i.click();}
+function importarTexto(txt){try{const j=JSON.parse(txt);const its=j.itens||(Array.isArray(j)?j:[]);let n=0;const ids=new Set(evs.map(e=>e.id));
+    its.forEach(x=>{if(!x.id||ids.has(x.id))return;evs.push(norm({...x}));n++});save();toast(n?n+" itens importados":"Nada novo para importar")}catch(e){toast("Arquivo de backup inválido")}}
+function restaurar(){const i=document.createElement("input");i.type="file";i.accept=".json,application/json,text/plain,*/*";
+  i.onchange=async()=>{if(i.files&&i.files[0])importarTexto(await i.files[0].text())};i.click();}
+function colarBackup(){const s=openSheet(`<h3>Colar backup</h3><textarea class="nota" id="cb-t" placeholder="Cole aqui o conteúdo do arquivo .json"></textarea>
+  <div class="btns"><button type="button" data-close>Cancelar</button><button class="pri" type="button" id="cb-ok">Importar</button></div>`);
+  s.querySelector("#cb-ok").onclick=()=>{const v=s.querySelector("#cb-t").value.trim();closeSheet();if(v)importarTexto(v)};}
 
 /* ---------- Popup do resumo ---------- */
 let popAtual=null;
@@ -634,9 +638,9 @@ const AJ_KEY="rotina-ajustes";
 function ajustes(){let a={};try{a=JSON.parse(localStorage.getItem(AJ_KEY))||{};}catch(e){}return Object.assign({briefing:true,hora:"06:45",lembrete:30,fimDeSemana:true},a);}
 function salvarAjustes(a){try{localStorage.setItem(AJ_KEY,JSON.stringify(a));}catch(e){}nativoSync(true);}
 document.getElementById("bkp").onclick=()=>{const s=openSheet(`<h3>Backup da agenda</h3>
-  <button class="act" data-bk="exp">${NATIVO?"Copiar backup":"Baixar backup (.json)"}</button>${NATIVO?"":`<button class="act" data-bk="imp">Restaurar de um arquivo</button>`}
-  <p style="margin:4px;color:var(--muted);font-size:13px">O backup inclui todos os itens. Restaurar só adiciona o que não existe; nada é apagado.</p>`);
-  s.querySelectorAll("[data-bk]").forEach(b=>b.onclick=()=>{closeSheet();b.dataset.bk==="exp"?backup():restaurar()});};
+  <button class="act" data-bk="exp">${NATIVO?"Copiar backup":"Baixar backup (.json)"}</button><button class="act" data-bk="imp">Importar de um arquivo (.json)</button><button class="act" data-bk="col">Colar backup</button>
+  <p style="margin:4px;color:var(--muted);font-size:13px">O backup inclui todos os itens. Importar só adiciona o que não existe; nada é apagado.</p>`);
+  s.querySelectorAll("[data-bk]").forEach(b=>b.onclick=()=>{closeSheet();const k=b.dataset.bk;k==="exp"?backup():k==="imp"?restaurar():colarBackup()});};
 document.getElementById("ajustes").onclick=()=>{const a=ajustes();
   const s=openSheet(`<h3>Notificações</h3><form class="form" id="fa">
     <label class="full" style="flex-direction:row;align-items:center;gap:10px;color:var(--fg);font-size:15px"><input type="checkbox" id="a-b" ${a.briefing?"checked":""} style="width:20px;height:20px"> Resumo do dia pela manhã</label>
