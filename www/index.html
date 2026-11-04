@@ -622,10 +622,13 @@ auth.onAuthStateChanged(u=>{
   document.getElementById("login").hidden=!!u;db=null;evs=[];base={};render();
   if(!u)return;
   USER=(u.email||"").toLowerCase();db=fs;const st=document.getElementById("st");st.textContent="Conectando…";
-  unsub=fs.collection("agenda").onSnapshot(sn=>{
-    if(pendente&&sn.metadata&&sn.metadata.hasPendingWrites)return;
+  const stTxt=sn=>"✓ Sincronizado · "+u.email+(sn.metadata&&sn.metadata.fromCache?" (offline)":"")+(sn.metadata&&sn.metadata.hasPendingWrites?" · enviando…":"");
+  unsub=fs.collection("agenda").onSnapshot({includeMetadataChanges:true},sn=>{
+    // mudança só de status (offline → online, envio concluído): atualiza o rodapé sem redesenhar a lista
+    if(sn.docChanges().length===0&&evs.length){st.textContent=stTxt(sn);return;}
+    if(pendente&&sn.metadata&&sn.metadata.hasPendingWrites){st.textContent=stTxt(sn);return;}
     evs=sn.docs.map(d=>norm({...d.data(),id:d.id}));base={};evs.forEach(e=>base[e.id]=JSON.stringify(limpa(e)));
-    st.textContent="✓ Sincronizado · "+u.email+(sn.metadata&&sn.metadata.fromCache?" (offline)":"");
+    st.textContent=stTxt(sn);
     if(!document.querySelector(".scrim form"))render();refreshPop();if(typeof nativoSync==="function")nativoSync();
   },e=>{st.textContent=e.code==="permission-denied"?"Sem acesso: libere a coleção \"agenda\" nas regras do Firestore":"Erro ao carregar ("+e.code+")";});
 });
