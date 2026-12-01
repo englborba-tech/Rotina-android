@@ -650,9 +650,13 @@ document.getElementById("ajustes").onclick=()=>{const a=ajustes();
     <label>Horário do resumo<input id="a-h" type="time" value="${a.hora}"></label>
     <label>Lembrar antes do compromisso<select id="a-l">${[0,10,15,30,60,120].map(m=>`<option value="${m}"${m===a.lembrete?" selected":""}>${m?m<60?m+" min":m/60+" h":"Não lembrar"}</option>`).join("")}</select></label>
     <label class="full" style="flex-direction:row;align-items:center;gap:10px;color:var(--fg);font-size:15px"><input type="checkbox" id="a-f" ${a.fimDeSemana?"checked":""} style="width:20px;height:20px"> Resumo também no sábado e domingo</label>
-    ${NATIVO?"":`<p class="full" style="margin:0;color:var(--muted);font-size:13px">As notificações funcionam no app instalado no Android.</p>`}
+    ${NATIVO?`<p class="full" id="a-x" style="margin:0;color:var(--muted);font-size:13px"></p>`:`<p class="full" style="margin:0;color:var(--muted);font-size:13px">As notificações funcionam no app instalado no Android.</p>`}
     <div class="btns full"><button type="button" id="a-c">Cancelar</button><button class="pri" type="submit">Salvar</button></div></form>`);
   s.querySelector("#a-c").onclick=closeSheet;
+  if(NATIVO)exatoOk().then(ok=>{const x=s.querySelector("#a-x");if(!x)return;
+    if(ok){x.textContent="Lembretes no horário exato: ativado.";return}
+    x.innerHTML='Lembretes no horário exato: <b style="color:var(--fg)">desativado</b> — sem isso o Android atrasa os avisos. <button type="button" id="a-xb" style="margin-left:4px">Ativar</button>';
+    x.querySelector("#a-xb").onclick=async()=>{try{await PL.LocalNotifications.changeExactNotificationSetting()}catch(e){}};});
   s.querySelector("#fa").onsubmit=ev=>{ev.preventDefault();salvarAjustes({briefing:s.querySelector("#a-b").checked,hora:s.querySelector("#a-h").value||"06:45",lembrete:+s.querySelector("#a-l").value,fimDeSemana:s.querySelector("#a-f").checked});closeSheet();toast("Notificações atualizadas");};};
 const ativos=()=>propria().filter(e=>e.st!=="cx"&&e.st!=="ok");
 function itensDoDia(k){return propria().filter(e=>e.data===k&&e.st!=="cx"&&e.st!=="ok").sort(ord);}
@@ -665,7 +669,9 @@ function textoBriefing(k){const its=itensDoDia(k),hk=key(hoje0()),atr=ativos().f
   const linhas=its.slice(0,8).map(e=>(e.hora?e.hora+"  ":"•  ")+e.titulo+(e.local&&!e.origem?" · "+e.local:""));
   if(its.length>8)linhas.push("+"+(its.length-8)+" itens");
   return{titulo,corpo:linhas.join("\n")||"Nada marcado. Toque para abrir a agenda."};}
-let nsT=null,nsAssin="";
+let nsT=null,nsAssin="",avisouExato=false;
+// Android 12+: sem a permissão de "alarmes e lembretes" o aviso vira inexato e o sistema pode atrasar dezenas de minutos
+async function exatoOk(){try{const LN=PL.LocalNotifications;if(!LN.checkExactNotificationSetting)return true;const r=await LN.checkExactNotificationSetting();return r.exact_alarm==="granted"}catch(e){return true}}
 function nativoSync(forcar){if(!NATIVO||!db)return;clearTimeout(nsT);nsT=setTimeout(async()=>{
   const a=ajustes(),b=hoje0(),dias={};
   const wi=e=>({hora:e.hora,titulo:e.titulo,local:(e.fim?"até "+e.fim+(e.local?" · ":""):"")+(e.local||""),detalhe:e.detalhe||"",prio:e.prio||0,obra:!!e.origem,data:e.data});
@@ -688,7 +694,8 @@ function nativoSync(forcar){if(!NATIVO||!db)return;clearTimeout(nsT);nsT=setTime
   const assin=JSON.stringify(lista);if(!forcar&&assin===nsAssin)return;nsAssin=assin;
   try{const LN=PL.LocalNotifications;let p=await LN.checkPermissions();if(p.display!=="granted")p=await LN.requestPermissions();if(p.display!=="granted")return;
     const pend=await LN.getPending();if(pend.notifications.length)await LN.cancel({notifications:pend.notifications.map(n=>({id:n.id}))});
-    if(lista.length)await LN.schedule({notifications:lista});}catch(e){console.error(e);}
+    if(lista.length)await LN.schedule({notifications:lista});
+    if(lista.length&&!avisouExato&&!(await exatoOk())){avisouExato=true;toast("Para avisar na hora certa, ative os lembretes exatos em Notificações");}}catch(e){console.error(e);}
 },800);}
 if(NATIVO){
   try{PL.LocalNotifications.createChannel({id:"briefing",name:"Resumo do dia",description:"Resumo da manhã com os compromissos do dia",importance:4});
