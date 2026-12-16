@@ -630,12 +630,35 @@ auth.onAuthStateChanged(u=>{
     evs=sn.docs.map(d=>norm({...d.data(),id:d.id}));base={};evs.forEach(e=>base[e.id]=JSON.stringify(limpa(e)));
     st.textContent=stTxt(sn);
     if(!document.querySelector(".scrim form"))render();refreshPop();if(typeof nativoSync==="function")nativoSync();
+    if(!sn.metadata.fromCache)importaClaude();
   },e=>{st.textContent=e.code==="permission-denied"?"Sem acesso: libere a coleção \"agenda\" nas regras do Firestore":"Erro ao carregar ("+e.code+")";});
 });
 // versão publicada (site e app carregando do GitHub): guarda offline e se atualiza sozinha
 if(location.protocol==="https:"&&location.hostname.endsWith("github.io")&&"serviceWorker" in navigator){const tinhaSW=!!navigator.serviceWorker.controller;let rec=false;
   navigator.serviceWorker.register("sw.js").then(reg=>{document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{});});}).catch(()=>{});
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!tinhaSW||rec)return;rec=true;const tenta=()=>{if(document.querySelector(".scrim"))return setTimeout(tenta,1500);location.reload();};tenta();});}
+/* ---------- Caixa de entrada do Claude (www/inbox.json) ----------
+   O Claude grava compromissos em inbox.json no repositório; ao abrir, o app importa os que ainda não existem.
+   Cada item vira o documento "cl_<id>" — o mesmo id nunca entra duas vezes, nem se for apagado depois. */
+let cxFeita=false;
+async function importaClaude(){
+  if(cxFeita||!db)return;cxFeita=true;
+  let lista=[];try{const r=await fetch("inbox.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;lista=await r.json();}catch(e){return}
+  let vistos=[];try{vistos=JSON.parse(localStorage.getItem("rotina-claude-vistos")||"[]")}catch(e){}
+  const hojeK=key(hoje0());let n=0;
+  for(const it of (Array.isArray(lista)?lista:[])){
+    if(!it||!it.id||!it.titulo)continue;const id="cl_"+it.id;
+    if(vistos.includes(id)||evs.some(e=>e.id===id)||(it.data&&it.data<hojeK)){if(!vistos.includes(id))vistos.push(id);continue}
+    try{const ref=db.collection("agenda").doc(id);const ex=await ref.get();
+      if(!ex.exists){const d={titulo:it.titulo,data:it.data||hojeK,hora:it.hora||"",fim:it.fim||"",local:it.local||"",nota:it.nota||"",
+        prio:+it.prio||0,tags:it.tags||[],rep:null,st:"",check:[],dono:it.dono||EMAILS.lucas,claude:true,atualizado:Date.now()};
+        if(it.lemb!=null)d.lemb=it.lemb;await ref.set(d);n++;}
+      vistos.push(id);}catch(e){cxFeita=false}
+  }
+  try{localStorage.setItem("rotina-claude-vistos",JSON.stringify(vistos.slice(-500)))}catch(e){}
+  if(n)toast(n+(n>1?" compromissos adicionados":" compromisso adicionado")+" pelo Claude");
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){cxFeita=false;importaClaude();}});
 /* ---------- App Android: notificações e widget ---------- */
 const AJ_KEY="rotina-ajustes";
 function ajustes(){let a={};try{a=JSON.parse(localStorage.getItem(AJ_KEY))||{};}catch(e){}return Object.assign({briefing:true,hora:"06:45",lembrete:30,fimDeSemana:true},a);}
